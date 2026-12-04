@@ -1,0 +1,443 @@
+@import "tailwindcss";
+
+/* ---------- Design tokens (matched to the Aeline layout) ---------- */
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-lime: #9fe04a;
+  --color-lime-hover: #8ed43a;
+  --color-ink: #111111;
+  --color-ink-soft: #1a1a1a;
+  --color-muted: #6b6b6b;
+  --color-line: #ececec;
+  --color-shell: #f3f3f3;
+  --color-sky: #1f86d6;
+  --color-sky-deep: #0c63b4;
+
+  --radius-card: 1.25rem;
+  --radius-shell: 1.75rem;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px -16px rgb(0 0 0 / 0.12);
+  --shadow-float: 0 30px 60px -20px rgb(15 23 42 / 0.35);
+
+  --animate-marquee: marquee 40s linear infinite;
+  --animate-rise: rise 1s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-nav-in: nav-in 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes marquee {
+  to { transform: translateX(-50%); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(24px); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@keyframes nav-in {
+  from { transform: scale(0); }
+  to { transform: none; }
+}
+
+/* ---------- Base ---------- */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-white font-sans text-ink antialiased;
+    overflow-x: clip;
+  }
+  ::selection {
+    background: var(--color-lime);
+    color: #000;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-sky);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+}
+
+/* ---------- Lenis smooth scroll ---------- */
+html.lenis,
+html.lenis body { height: auto; }
+.lenis:not(.lenis-autoToggle).lenis-stopped { overflow: clip; }
+.lenis [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-smooth iframe { pointer-events: none; }
+
+/* ---------- Motion hooks ----------
+   `.js` is added by an inline script before paint, so content is never hidden
+   when JavaScript is off. GSAP reveals these on scroll. */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(28px);
+}
+.js [data-fx] {
+  opacity: 0;
+}
+.js [data-popup] {
+  opacity: 1;
+  transform: scale(0);
+  transform-origin: center center;
+}
+/* Demo block eases from 800px to 1200px as it scrolls into view. */
+@property --demo-w {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1200;
+}
+.demo-grow {
+  width: 100%;
+  max-width: min(calc(var(--demo-w) * 1px), 100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .demo-grow {
+      --demo-w: 800;
+      animation: demo-grow linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
+    }
+  }
+}
+@keyframes demo-grow {
+  to { --demo-w: 1200; }
+}
+
+.rise { animation: var(--animate-rise); }
+.nav-in { animation: var(--animate-nav-in); animation-delay: 140ms; transform-origin: center center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal],
+  .js [data-popup] { opacity: 1; transform: none; }
+  .js [data-fx] { opacity: 1; }
+  .rise, .nav-in, .animate-marquee, .footer-aurora, .footer-star { animation: none !important; }
+}
+
+/* ---------- Features: expandable cards ----------
+   The first card starts open. Hovering another (md+) grows that one to 2 units while the
+   rest shrink to 1, and its photo slides in from the right. Leaving the row reopens the
+   first card. On md+ the text column is locked to 1 unit wide, so copy never re-wraps
+   mid-animation. Below md the cards stack and the photo unfolds beneath the copy. */
+@layer components {
+  .fx-row {
+    --fx-gap: 0.375rem;
+    --fx-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    display: flex;
+    flex-direction: column;
+    gap: var(--fx-gap);
+  }
+  .fx-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    isolation: isolate; /* keeps Safari clipping the sliding photo to the rounded corners */
+  }
+  .fx-body { flex: 1 0 auto; }
+
+  /* Photo panel: unfolds via grid rows (0fr -> 1fr) while the photo slides + fades in. */
+  .fx-media {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.55s var(--fx-ease);
+  }
+  .fx-clip { min-height: 0; overflow: hidden; }
+  .fx-frame {
+    height: 220px;
+    margin: 0 1rem 1rem;
+    opacity: 0;
+    transform: translateX(var(--fx-from, 1.5rem));
+    transition: transform 0.45s var(--fx-ease), opacity 0.3s ease;
+  }
+  .fx-card[data-active] .fx-media { grid-template-rows: 1fr; }
+  .fx-card[data-active] .fx-frame {
+    opacity: 1;
+    transform: none;
+    transition: transform 0.75s var(--fx-ease) 0.08s, opacity 0.5s ease 0.1s;
+  }
+
+  /* Tap affordance (+ turns to x), only where cards are tapped/clicked instead of hovered. */
+  .fx-toggle { display: none; }
+  .fx-toggle svg { transition: transform 0.4s var(--fx-ease); }
+  .fx-card[data-active] .fx-toggle svg { transform: rotate(45deg); }
+  @media (hover: none), (max-width: 47.99rem) {
+    .fx-card { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .fx-toggle { display: grid; }
+  }
+
+  @media (min-width: 40rem) {
+    .fx-row { --fx-gap: 0.5rem; }
+  }
+
+  @media (min-width: 48rem) {
+    .fx-row {
+      /* 1 unit = a shrunk card. n cards span n+1 units: the active one takes 2.
+         With 3 cards that is the original 2fr / 1fr / 1fr split. */
+      --fx-unit: calc((100cqw - (var(--fx-n) - 1) * var(--fx-gap)) / (var(--fx-n) + 1));
+      container-type: inline-size;
+      flex-direction: row;
+    }
+    .fx-card {
+      flex: 1 1 0%;
+      min-width: 0;
+      transition: flex-grow 0.7s var(--fx-ease);
+    }
+    .fx-card[data-active] { flex-grow: 2; }
+    .fx-body { width: var(--fx-unit); }
+
+    /* Photo is pinned to the card's right edge at a fixed width (it never resizes, only
+       slides), parked just past the edge where the card's overflow clips it. */
+    .fx-media {
+      position: absolute;
+      inset-block: 1rem;
+      right: 1rem;
+      width: calc(var(--fx-unit) - 1rem);
+      display: block;
+      transition: none;
+    }
+    .fx-clip { height: 100%; overflow: visible; }
+    .fx-frame {
+      --fx-from: calc(100% + 1rem);
+      height: 100%;
+      margin: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fx-card,
+    .fx-media,
+    .fx-frame,
+    .fx-toggle svg {
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+    }
+  }
+}
+
+/* ---------- Footer: curtain reveal ----------
+   .footer-curtain sits in normal flow and clips everything inside it (clip-path clips fixed
+   descendants too). .footer-stage is fixed to the bottom of the viewport, so when the last
+   section scrolls away the footer is uncovered in place instead of scrolling up with the page.
+   At the end of the page the two boxes line up exactly.
+
+   The curtain only works if the whole footer fits on screen (a fixed box can't be scrolled),
+   so short viewports get an ordinary in-flow footer. The panel is capped below the
+   viewport height; the wordmark may clip along the bottom edge. */
+@keyframes footer-breathe {
+  from { transform: translate(-50%, -50%) scale(1); opacity: 0.6; }
+  to { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+}
+@keyframes footer-twinkle {
+  from { opacity: 0.12; }
+  to { opacity: 0.85; }
+}
+
+@layer components {
+  .footer-curtain {
+    --footer-gap: 0.5rem;     /* space above, under the CTA */
+    --footer-gutter: 0.75rem; /* sides and bottom, same as the section gutters */
+    --footer-radius: 1.25rem;
+    --footer-accent: #4cb2f5;
+    /* Shorter than the screen. Tall windows cap at 42rem; shorter ones keep
+       about 6.5rem of the page visible above the panel. */
+    --footer-height: min(42rem, calc(100svh - 6.5rem));
+    position: relative;
+    margin: var(--footer-gap) var(--footer-gutter) var(--footer-gutter);
+    clip-path: inset(0 round var(--footer-radius));
+  }
+  .footer-stage {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    min-height: var(--footer-height);
+    overflow: hidden;
+    border-radius: var(--footer-radius);
+    background: #060a12;
+    color: #f5f7fb;
+  }
+  @media (min-width: 40rem) {
+    .footer-curtain {
+      --footer-gutter: 1.25rem;
+      --footer-radius: 1.75rem;
+    }
+  }
+  /* Curtain on. Measured content heights: phones need ~615px, tablets ~640px, desktops
+     (1024px+, content in fewer rows) ~560px. Anything shorter gets the in-flow footer. */
+  @media (min-height: 41rem), (min-width: 64rem) and (min-height: 36rem) {
+    .footer-curtain {
+      height: var(--footer-height);
+    }
+    .footer-stage {
+      position: fixed;
+      left: var(--footer-gutter);
+      right: var(--footer-gutter);
+      bottom: var(--footer-gutter);
+      height: var(--footer-height);
+      min-height: 0;
+    }
+  }
+
+  /* Ambient light, grid and stars */
+  .footer-aurora {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: -1;
+    width: 80%;
+    height: 60%;
+    border-radius: 50%;
+    background: radial-gradient(
+      closest-side,
+      rgb(76 178 245 / 0.16) 0%,
+      rgb(12 99 180 / 0.09) 55%,
+      transparent 100%
+    );
+    transform: translate(-50%, -50%);
+    animation: footer-breathe 8s ease-in-out infinite alternate;
+    pointer-events: none;
+  }
+  .footer-grid {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-size: 60px 60px;
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.03) 1px, transparent 1px);
+    mask-image: linear-gradient(to bottom, transparent, #000 20%, #000 80%, transparent);
+    pointer-events: none;
+  }
+  .footer-star {
+    position: absolute;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.55);
+    animation: footer-twinkle 3.5s ease-in-out infinite alternate;
+  }
+  .footer-star[data-accent] { background: var(--footer-accent); }
+
+  /* Giant wordmark along the bottom edge.
+     --chars is set inline so longer names shrink to fit.
+     `bottom` (not translate — GSAP owns that for the rise-in) holds the box
+     up. The fill is a soft watermark that fades out toward the baseline. */
+  .footer-wordmark {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0.22em;
+    z-index: -1;
+    font-size: min(calc(84vw / (var(--chars, 7) * 0.71)), 36vh);
+    font-weight: 800;
+    line-height: 0.75;
+    letter-spacing: 0.05em;
+    text-align: center;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: transparent;
+    -webkit-text-stroke: 1px rgb(255 255 255 / 0.06);
+    --fill: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.12) 0%,
+      rgb(255 255 255 / 0.06) 15%,
+      transparent 90%
+    );
+    background-image: var(--fill);
+    -webkit-background-clip: text;
+    background-clip: text;
+    transform-origin: 50% 100%;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .footer-main {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(1.25rem, 3.6vh, 2rem);
+    padding: clamp(1rem, 5vh, 3rem) 1rem;
+    text-align: center;
+  }
+  .footer-title {
+    margin-bottom: clamp(0rem, 1.5vh, 1rem);
+    /* Same face as the hero headline: regular weight, same tracking and size. */
+    font-size: clamp(2.5rem, 6.4vw, 4.4rem);
+    font-weight: 400;
+    line-height: 1.08;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+    color: #fff;
+    --fill: linear-gradient(#fff, #fff);
+    -webkit-text-fill-color: #c6e4a2;
+  }
+
+  /* Gradient text split into letters for the entrance (Motion.tsx). A background clipped to
+     text doesn't reliably reach transformed children, so each letter paints the same vertical
+     gradient itself and the parent's is switched off. */
+  .footer-char {
+    background-image: var(--fill);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  .footer-title .footer-char {
+    padding-bottom: 0.12em; /* room for descenders inside the clip, without moving the layout */
+    margin-bottom: -0.12em;
+  }
+  .footer-title:has(.footer-char),
+  .footer-wordmark:has(.footer-char) {
+    background-image: none;
+  }
+
+  /* Glass pill: buttons, links, socials and back-to-top all share it */
+  .footer-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    border: 1px solid rgb(255 255 255 / 0.08);
+    border-radius: 9999px;
+    background-color: rgb(255 255 255 / 0.025);
+    background-image: linear-gradient(145deg, rgb(255 255 255 / 0.03), transparent 70%);
+    box-shadow:
+      0 10px 30px -10px rgb(0 0 0 / 0.5),
+      inset 0 1px 1px rgb(255 255 255 / 0.1),
+      inset 0 -1px 2px rgb(0 0 0 / 0.8);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    color: #acc38f;
+    /* No transform here: GSAP drives it for the magnetic effect. */
+    transition:
+      background-color 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+      color 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .footer-pill:hover {
+    border-color: rgb(255 255 255 / 0.2);
+    background-color: rgb(255 255 255 / 0.07);
+    box-shadow:
+      0 20px 40px -10px rgb(0 0 0 / 0.7),
+      inset 0 1px 1px rgb(255 255 255 / 0.2);
+  }
+}
+
+/* ---------- Utilities ---------- */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+@utility container-x {
+  width: 100%;
+  max-width: 85rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+@utility heading-xl {
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+}

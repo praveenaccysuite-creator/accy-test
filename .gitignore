@@ -1,0 +1,8 @@
+node_modules
+.next
+out
+.env*.local
+*.tsbuildinfo
+.DS_Store
+# Copied by scripts/mp4-loader.cjs so the dev server can serve the imported video.
+public/media
