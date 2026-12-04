@@ -12,7 +12,7 @@ export default function Features() {
   // Index of the expanded card. The first card (Invoicing & payments) starts open.
   // Hover drives it for mouse/pen in the row layout; leaving the row returns to the first card.
   // Everywhere else (touch, or the stacked small-screen layout) a tap/click toggles it.
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState<number | null>(0);
   const lastPointer = useRef("mouse");
 
   const isHover = (e: PointerEvent) => e.pointerType !== "touch" && window.matchMedia(ROW_QUERY).matches;
